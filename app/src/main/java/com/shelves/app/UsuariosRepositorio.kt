@@ -37,13 +37,23 @@ object UsuariosRepositorio {
         usuarios.any { it.usuario.equals(nombreUsuario, ignoreCase = true) }
 
     /**
+     * Comprueba si ya hay una cuenta registrada con ese email.
+     * No distingue mayúsculas de minúsculas.
+     *
+     * @param email email que se quiere comprobar.
+     * @return true si ya existe, false si está libre.
+     */
+    fun existeEmail(email: String): Boolean =
+        usuarios.any { it.email.equals(email, ignoreCase = true) }
+
+    /**
      * Guarda un usuario nuevo.
      *
      * @param usuario datos del usuario que se quiere registrar.
-     * @return true si se ha guardado, false si ese nombre de usuario ya existía.
+     * @return true si se ha guardado, false si ese nombre de usuario o ese email ya existían.
      */
     fun registrar(usuario: Usuario): Boolean {
-        if (existeUsuario(usuario.usuario)) return false
+        if (existeUsuario(usuario.usuario) || existeEmail(usuario.email)) return false
         usuarios.add(usuario)
         return true
     }

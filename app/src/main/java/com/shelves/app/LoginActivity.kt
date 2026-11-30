@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.widget.Button
 import android.widget.EditText
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -29,6 +30,26 @@ class LoginActivity : AppCompatActivity() {
      */
     private val viewModel: LoginViewModel by viewModels()
 
+    private lateinit var etUsuario: EditText
+    private lateinit var etContrasena: EditText
+
+    /**
+     * Abre la pantalla de registro y espera su resultado. Si el usuario se ha dado de alta,
+     * Registro devuelve su nombre: se escribe en el campo usuario y el foco pasa a la
+     * contraseña, para que solo tenga que escribirla e iniciar sesión.
+     */
+    private val abrirRegistro =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { resultado ->
+            val usuario = resultado.data?.getStringExtra(RegistreActivity.EXTRA_USUARIO)
+            if (resultado.resultCode == RESULT_OK && usuario != null) {
+                etUsuario.setText(usuario)
+                etUsuario.error = null
+                etContrasena.text.clear()
+                etContrasena.error = null
+                etContrasena.requestFocus()
+            }
+        }
+
     /**
      * Prepara la pantalla.
      *
@@ -41,7 +62,7 @@ class LoginActivity : AppCompatActivity() {
      *       el botón "atrás" no vuelva aquí.</li>
      * </ul>
      * Después configura los botones: "Entrar" envía los datos al ViewModel para que
-     * los valide, y "Sign Up" abre la pantalla de registro.
+     * los valide, y "Sign Up" abre la pantalla de registro (ver [abrirRegistro]).
      *
      * @param savedInstanceState estado guardado si la Activity se está recreando, o null.
      */
@@ -54,8 +75,8 @@ class LoginActivity : AppCompatActivity() {
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
             insets
         }
-        val etUsuario = findViewById<EditText>(R.id.etUsuario)
-        val etContrasena = findViewById<EditText>(R.id.etContrasena)
+        etUsuario = findViewById(R.id.etUsuario)
+        etContrasena = findViewById(R.id.etContrasena)
 
         viewModel.errorUsuario.observe(this) { error ->
             etUsuario.error = error?.let { getString(it) }
@@ -74,7 +95,7 @@ class LoginActivity : AppCompatActivity() {
             viewModel.login(etUsuario.text.toString(), etContrasena.text.toString())
         }
         findViewById<Button>(R.id.btnSignUp).setOnClickListener {
-            startActivity(Intent(this, RegistreActivity::class.java))
+            abrirRegistro.launch(Intent(this, RegistreActivity::class.java))
         }
     }
 }

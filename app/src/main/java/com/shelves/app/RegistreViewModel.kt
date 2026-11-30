@@ -67,15 +67,15 @@ class RegistreViewModel : ViewModel() {
      */
     val errorConfirmar: LiveData<Int?> = _errorConfirmar
 
-    /** Versión modificable de {@link registroCorrecto}. Empieza en false. */
-    private val _registroCorrecto = MutableLiveData(false)
+    /** Versión modificable de {@link usuarioRegistrado}. Empieza en null. */
+    private val _usuarioRegistrado = MutableLiveData<String?>(null)
 
     /**
-     * Indica si el registro se ha completado.
-     * Pasa a true cuando los seis campos son correctos y el usuario se ha guardado;
-     * la Activity lo observa para abrir la app (MainActivity).
+     * Nombre del usuario que se acaba de dar de alta, o null si todavía no hay registro.
+     * Cuando deja de ser null, la Activity muestra el toast de "dado de alta correctamente"
+     * y vuelve al login con ese usuario ya escrito, para que pueda iniciar sesión.
      */
-    val registroCorrecto: LiveData<Boolean> = _registroCorrecto
+    val usuarioRegistrado: LiveData<String?> = _usuarioRegistrado
 
     /**
      * Valida los datos del formulario, actualiza los LiveData y, si todo es correcto,
@@ -83,8 +83,8 @@ class RegistreViewModel : ViewModel() {
      *
      * Para cada campo comprueba primero que no esté vacío y después que tenga el formato
      * correcto, usando las funciones de extensión de Validaciones.kt. En el usuario también
-     * pregunta al repositorio si ese nombre ya está registrado. El campo "confirmar"
-     * se compara con la contraseña.
+     * pregunta al repositorio si ese nombre ya está registrado, y en el email, si ya hay
+     * una cuenta con ese correo. El campo "confirmar" se compara con la contraseña.
      *
      * @param usuario texto escrito en el campo usuario.
      * @param nombre texto escrito en el campo nombre.
@@ -120,6 +120,7 @@ class RegistreViewModel : ViewModel() {
         val errorE = when {
             email.isBlank() -> R.string.error_campo_obligatorio
             !email.esEmailValido() -> R.string.error_email_formato
+            repositorio.existeEmail(email.trim()) -> R.string.error_email_existe
             else -> null
         }
         val errorC = when {
@@ -142,11 +143,16 @@ class RegistreViewModel : ViewModel() {
 
         val todoCorrecto = listOf(errorU, errorN, errorA, errorE, errorC, errorConf)
             .all { it == null }
-        if (todoCorrecto) {
-            repositorio.registrar(
-                Usuario(usuario.trim(), nombre.trim(), apellido.trim(), email.trim(), contrasena)
-            )
+        if (!todoCorrecto) return
+
+        val guardado = repositorio.registrar(
+            Usuario(usuario.trim(), nombre.trim(), apellido.trim(), email.trim(), contrasena)
+        )
+        if (guardado) {
+            _usuarioRegistrado.value = usuario.trim()
+        } else {
+            // Por si acaso: el repositorio lo ha rechazado porque el usuario ya existe
+            _errorUsuario.value = R.string.error_usuario_existe
         }
-        _registroCorrecto.value = todoCorrecto
     }
 }

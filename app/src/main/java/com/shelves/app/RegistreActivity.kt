@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.Button
 import android.widget.EditText
+import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
@@ -37,8 +38,8 @@ class RegistreActivity : AppCompatActivity() {
      * <ul>
      *   <li>Los seis LiveData de error: muestran el mensaje en su campo,
      *       o lo quitan si el valor es null.</li>
-     *   <li>registroCorrecto: si es true, abre MainActivity y borra Login y Registro
-     *       de la pila de pantallas, para que el botón "atrás" no vuelva al formulario.</li>
+     *   <li>usuarioRegistrado: cuando el alta es correcta, muestra un toast de confirmación
+     *       y vuelve al login, devolviéndole el nombre de usuario para que ya aparezca escrito.</li>
      * </ul>
      * Después configura los botones: "Registrarse" envía los datos al ViewModel para que
      * los valide, y "Volver" cierra esta pantalla y vuelve al login.
@@ -79,11 +80,12 @@ class RegistreActivity : AppCompatActivity() {
         viewModel.errorConfirmar.observe(this) { error ->
             etConfirmar.error = error?.let { getString(it) }
         }
-        viewModel.registroCorrecto.observe(this) { correcto ->
-            if (correcto) {
-                val intent = Intent(this, MainActivity::class.java)
-                intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-                startActivity(intent)
+        viewModel.usuarioRegistrado.observe(this) { usuario ->
+            if (usuario != null) {
+                Toast.makeText(this, getString(R.string.toast_registro_correcto, usuario), Toast.LENGTH_LONG).show()
+                // Volvemos al login y le pasamos el usuario para que lo escriba en su campo
+                setResult(RESULT_OK, Intent().putExtra(EXTRA_USUARIO, usuario))
+                finish()
             }
         }
 
@@ -100,5 +102,10 @@ class RegistreActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnVolverLogin).setOnClickListener {
             finish()
         }
+    }
+
+    companion object {
+        /** Clave con la que se devuelve al login el nombre del usuario recién registrado. */
+        const val EXTRA_USUARIO = "usuario_registrado"
     }
 }
