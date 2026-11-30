@@ -70,18 +70,36 @@
             android:text="@string/biblioteca_quiero_leer" />
     </com.google.android.material.chip.ChipGroup>
 
-    <!-- Lista de libros -->
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/rvLibros"
+    <!-- Lista de libros + botón flotante para añadir (siempre visible, también con la lista vacía) -->
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_marginTop="12dp"
-        android:layout_weight="1"
-        android:clipToPadding="false"
-        android:paddingBottom="100dp"
-        app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-        tools:itemCount="5"
-        tools:listitem="@layout/item_libro" />
+        android:layout_weight="1">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvLibros"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingBottom="100dp"
+            app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+            tools:itemCount="5"
+            tools:listitem="@layout/item_libro" />
+
+        <!-- Accesibilidad: contentDescription para TalkBack; el FAB mide 56dp (mínimo 48dp) -->
+        <com.google.android.material.floatingactionbutton.FloatingActionButton
+            android:id="@+id/fabAnadir"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_marginBottom="16dp"
+            android:contentDescription="@string/edicion_anadir"
+            android:tooltipText="@string/edicion_anadir"
+            app:srcCompat="@drawable/add"
+            tools:targetApi="o" />
+    </FrameLayout>
+
     <include layout="@layout/barra_edicion"
         android:visibility="gone"/>
 </LinearLayout>

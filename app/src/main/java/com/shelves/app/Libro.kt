@@ -13,12 +13,16 @@ enum class ListaLibro(val nombre: Int) {
 /**
  * Un libro de la biblioteca del usuario.
  *
+ * Es inmutable (todo `val`): para modificarlo se crea una copia con `copy()`. Así el
+ * DiffUtil del [LibroAdapter] puede comparar la versión vieja con la nueva y saber qué fila
+ * ha cambiado.
+ *
  * @property id identificador único del libro.
  * @property titulo título del libro.
  * @property autor autor o autora.
  * @property paginasTotales número total de páginas.
- * @property paginaActual página por la que va leyendo (se puede modificar).
- * @property lista lista a la que pertenece: Leyendo, Leídos o Quiero leer (se puede modificar).
+ * @property paginaActual página por la que va leyendo (se cambia con copy()).
+ * @property lista lista a la que pertenece: Leyendo, Leídos o Quiero leer (se cambia con copy()).
  * @property valoracion puntuación en estrellas que le da el usuario.
  * @property resena reseña escrita por el usuario.
  * @property portada recurso de la imagen de portada; si es null se ve un recuadro gris.
@@ -28,10 +32,10 @@ data class Libro(
     val titulo: String,
     val autor: String,
     val paginasTotales: Int,
-    var paginaActual: Int = 0,
-    var lista: ListaLibro = ListaLibro.QUIERO_LEER,
-    var valoracion: Float = 0f,
-    var resena: String = "",
+    val paginaActual: Int = 0,
+    val lista: ListaLibro = ListaLibro.QUIERO_LEER,
+    val valoracion: Float = 0f,
+    val resena: String = "",
     val portada: Int? = null // recurso de imagen; si es null se ve el recuadro gris
 ) {
     /** Porcentaje leído (0-100), calculado a partir de las páginas. */

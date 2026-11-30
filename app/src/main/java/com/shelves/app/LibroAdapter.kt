@@ -1,29 +1,38 @@
 package com.shelves.app
 
-import android.annotation.SuppressLint
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
-import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
 
 /**
  * Adapter: conecta la lista de libros con el RecyclerView.
+ *
+ * Es un [ListAdapter]: el Fragment le pasa la lista nueva con `submitList()` cada vez que
+ * cambia el LiveData del ViewModel, y el [DiffUtil] compara la lista vieja con la nueva
+ * en segundo plano. Así solo se animan las filas que han cambiado (insertar, quitar,
+ * modificar) sin tener que llamar a mano a `notifyItemInserted`, `notifyItemRemoved`...
+ *
  * - onCreateViewHolder: crea una fila nueva (solo las que caben en pantalla + unas pocas).
  * - onBindViewHolder: pone los datos de un libro en una fila ya creada (se reutilizan).
- * - getItemCount: cuántos libros hay.
- * Los eventos se reciben como funciones (lambdas) para que la lógica quede en el Fragment.
+ *
+ * El Adapter no modifica datos: los eventos se pasan como funciones (lambdas) y es el
+ * Fragment quien avisa al ViewModel.
+ *
  * @param onClick acción al tocar un libro.
  * @param onLongClick acción al mantener pulsado un libro.
+ * @param onMenuClick acción al pulsar el botón de menú de la fila (recibe la vista del botón
+ * para poder anclar el popup menu). Si es null, la fila no tiene menú.
  */
 class LibroAdapter(
     private val onClick: (Libro) -> Unit,
-    private val onLongClick: (Libro) -> Unit
-) : RecyclerView.Adapter<LibroViewHolder>() {
+    private val onLongClick: (Libro) -> Unit,
+    private val onMenuClick: ((Libro, View) -> Unit)? = null
+) : ListAdapter<Libro, LibroViewHolder>(LibroDiff) {
 
-    private val libros = mutableListOf<Libro>()
-
-    /** Libro marcado con mantener pulsado (null = ninguno). */
-    var seleccionado: Libro? = null
-        private set
+    /** Id del libro seleccionado con pulsación larga (null = ninguno). */
+    private var seleccionadoId: Int? = null
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): LibroViewHolder {
         val vista = LayoutInflater.from(parent.context).inflate(R.layout.item_libro, parent, false)
@@ -31,62 +40,45 @@ class LibroAdapter(
     }
 
     override fun onBindViewHolder(holder: LibroViewHolder, position: Int) {
-        val libro = libros[position]
-        holder.bind(libro, libro.id == seleccionado?.id, onClick, onLongClick)
+        val libro = getItem(position)
+        holder.bind(libro, libro.id == seleccionadoId, onClick, onLongClick, onMenuClick)
     }
 
-    override fun getItemCount(): Int = libros.size
-
     /**
-     * Sustituye todos los libros (al cambiar de chip o al buscar).
-     *
-     * @param nuevos libros que pasan a mostrarse.
-     */
-    @SuppressLint("NotifyDataSetChanged") // cambia la lista entera, así que redibujamos todo
-    fun mostrar(nuevos: List<Libro>) {
-        libros.clear()
-        libros.addAll(nuevos)
-        notifyDataSetChanged()
-    }
-    /**
-     * Añade un libro al final de la lista y anima solo esa fila nueva.
-     *
-     * @param libro libro que se inserta.
-     */
-    fun anadir(libro: Libro) {
-        libros.add(libro)
-        notifyItemInserted(libros.size - 1) // solo se anima la fila nueva
-    }
-    /**
-     * Quita un libro de la lista con animación. Si no está, no hace nada.
-     *
-     * @param libro libro que se elimina; se localiza por su id.
-     */
-    fun eliminar(libro: Libro) {
-        val pos = posicionDe(libro)
-        if (pos >= 0) {
-            libros.removeAt(pos)
-            notifyItemRemoved(pos) // la fila desaparece con animación
-        }
-    }
-    /**
-     * Cambia el libro seleccionado y redibuja solo las dos filas afectadas
+     * Marca qué libro está seleccionado y redibuja solo las dos filas afectadas
      * (la que se desmarca y la nueva), no toda la lista.
      *
-     * @param libro libro a seleccionar, o null para quitar la selección.
+     * @param id id del libro seleccionado, o null para quitar la selección.
      */
-    fun seleccionar(libro: Libro?) {
-        val anterior = seleccionado
-        seleccionado = libro
-        // Redibujamos solo las dos filas afectadas
+    fun marcarSeleccionado(id: Int?) {
+        val anterior = seleccionadoId
+        if (anterior == id) return
+        seleccionadoId = id
         anterior?.let { refrescar(it) }
-        libro?.let { refrescar(it) }
+        id?.let { refrescar(it) }
     }
 
-    private fun refrescar(libro: Libro) {
-        val pos = posicionDe(libro)
+    /**
+     * Posición de un libro en la lista que se está mostrando.
+     *
+     * @param id id del libro.
+     * @return la posición, o -1 si no está visible.
+     */
+    fun posicionDe(id: Int) = currentList.indexOfFirst { it.id == id }
+
+    private fun refrescar(id: Int) {
+        val pos = posicionDe(id)
         if (pos >= 0) notifyItemChanged(pos)
     }
 
-    private fun posicionDe(libro: Libro) = libros.indexOfFirst { it.id == libro.id }
+    /**
+     * Cómo compara el DiffUtil dos libros:
+     * - areItemsTheSame: ¿es el mismo libro? (mismo id), aunque haya cambiado algún dato.
+     * - areContentsTheSame: ¿tiene los mismos datos? Si no, la fila se redibuja.
+     *   Funciona porque [Libro] es una data class inmutable (el `==` compara todos los campos).
+     */
+    private object LibroDiff : DiffUtil.ItemCallback<Libro>() {
+        override fun areItemsTheSame(viejo: Libro, nuevo: Libro) = viejo.id == nuevo.id
+        override fun areContentsTheSame(viejo: Libro, nuevo: Libro) = viejo == nuevo
+    }
 }

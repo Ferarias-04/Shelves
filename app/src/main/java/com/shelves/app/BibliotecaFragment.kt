@@ -6,15 +6,19 @@ import android.view.View
 import android.widget.EditText
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.chip.ChipGroup
-import androidx.core.view.isVisible
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 /**
  * Pestaña Biblioteca: muestra los libros del usuario en un RecyclerView.
+ *
+ * Este Fragment NO guarda ni modifica datos: observa los LiveData de [BibliotecaViewModel]
+ * (libros filtrados, lista actual y libro seleccionado) y le avisa de lo que hace el usuario.
  *
  * Los chips cambian la lista (Leyendo, Leídos, Quiero leer) y el buscador filtra por título
  * o autor. Al tocar un libro se abre [EditarLibroFragment]. Al mantenerlo pulsado se selecciona
@@ -22,56 +26,95 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
  */
 class BibliotecaFragment : Fragment(R.layout.fragment_biblioteca) {
 
+    private lateinit var viewModel: BibliotecaViewModel
     private lateinit var adapter: LibroAdapter
-    private lateinit var etBuscar: EditText
-    private var listaActual = ListaLibro.LEYENDO
     private lateinit var rvLibros: RecyclerView
+    private lateinit var etBuscar: EditText
     private lateinit var barraEdicion: View
+    private lateinit var fabAnadir: View
+
+    /** Id del libro recién añadido, para hacer scroll hasta él cuando aparezca en la lista. */
+    private var irAlLibroId: Int? = null
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        // Ámbito de la Activity: EditarLibroFragment recibe el mismo ViewModel
+        viewModel = ViewModelProvider(requireActivity())[BibliotecaViewModel::class.java]
+
         adapter = LibroAdapter(
             onClick = { libro ->
-                if (adapter.seleccionado != null) seleccionar(libro) else abrirEditar(libro)
+                // En modo selección, tocar otro libro cambia la selección
+                if (viewModel.seleccionado.value != null) viewModel.alternarSeleccion(libro)
+                else abrirEditar(libro)
             },
-            onLongClick = { libro -> seleccionar(libro) }
+            onLongClick = { libro -> viewModel.alternarSeleccion(libro) }
         )
         rvLibros = view.findViewById(R.id.rvLibros)
         rvLibros.adapter = adapter // el LayoutManager está en el XML
-
-        // Chips: cambian la lista que se muestra
-        view.findViewById<ChipGroup>(R.id.chipsListas).setOnCheckedStateChangeListener { _, ids ->
-            listaActual = when (ids.firstOrNull()) {
-                R.id.chipLeidos -> ListaLibro.LEIDOS
-                R.id.chipQuieroLeer -> ListaLibro.QUIERO_LEER
-                else -> ListaLibro.LEYENDO
-            }
-            salirModoSeleccion()
-            cargarLibros()
-        }
-        etBuscar = view.findViewById(R.id.etBuscar)
-        etBuscar.doAfterTextChanged {
-            salirModoSeleccion()
-            cargarLibros()
-        }
-
         barraEdicion = view.findViewById(R.id.barraEdicion)
-        view.findViewById<View>(R.id.btnAnadir).setOnClickListener { dialogoAnadir() }
-        view.findViewById<View>(R.id.btnMover).setOnClickListener {
-            adapter.seleccionado?.let { dialogoMover(it) }
-        }
-        view.findViewById<View>(R.id.btnEliminar).setOnClickListener {
-            adapter.seleccionado?.let { dialogoEliminar(it) }
-        }
+        etBuscar = view.findViewById(R.id.etBuscar)
+
+        configurarFiltros(view)
+        configurarBarraEdicion(view)
+        observarViewModel()
 
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, atrasConSeleccion)
-
-        cargarLibros()
     }
 
-    private fun cargarLibros() {
-        adapter.mostrar(LibrosRepositorio.filtrar(listaActual, etBuscar.text.toString()))
+    /** Chips y buscador: solo pasan al ViewModel lo que ha elegido el usuario. */
+    private fun configurarFiltros(view: View) {
+        val chips = view.findViewById<ChipGroup>(R.id.chipsListas)
+        // Al volver a la pantalla (o girar el móvil), los chips muestran la lista del ViewModel
+        chips.check(
+            when (viewModel.lista.value) {
+                ListaLibro.LEIDOS -> R.id.chipLeidos
+                ListaLibro.QUIERO_LEER -> R.id.chipQuieroLeer
+                else -> R.id.chipLeyendo
+            }
+        )
+        chips.setOnCheckedStateChangeListener { _, ids ->
+            viewModel.setLista(
+                when (ids.firstOrNull()) {
+                    R.id.chipLeidos -> ListaLibro.LEIDOS
+                    R.id.chipQuieroLeer -> ListaLibro.QUIERO_LEER
+                    else -> ListaLibro.LEYENDO
+                }
+            )
+        }
+        etBuscar.doAfterTextChanged { viewModel.setBusqueda(it.toString()) }
+    }
+
+    private fun configurarBarraEdicion(view: View) {
+        // Botón flotante: la forma principal de añadir (funciona aunque la lista esté vacía)
+        fabAnadir = view.findViewById(R.id.fabAnadir)
+        fabAnadir.setOnClickListener { dialogoAnadir() }
+        view.findViewById<View>(R.id.btnAnadir).setOnClickListener { dialogoAnadir() }
+        view.findViewById<View>(R.id.btnMover).setOnClickListener {
+            viewModel.seleccionado.value?.let { dialogoMover(it) }
+        }
+        view.findViewById<View>(R.id.btnEliminar).setOnClickListener {
+            viewModel.seleccionado.value?.let { dialogoEliminar(it) }
+        }
+    }
+
+    /** Todo lo que se ve en pantalla sale de aquí: cuando cambia un LiveData, se actualiza la vista. */
+    private fun observarViewModel() {
+        viewModel.librosFiltrados.observe(viewLifecycleOwner) { libros ->
+            // submitList compara con la lista anterior (DiffUtil) y anima solo los cambios.
+            // El bloque se ejecuta cuando la lista nueva ya está puesta.
+            adapter.submitList(libros) {
+                irAlLibroId?.let { id ->
+                    val pos = adapter.posicionDe(id)
+                    if (pos >= 0) rvLibros.scrollToPosition(pos)
+                    irAlLibroId = null
+                }
+            }
+        }
+        viewModel.seleccionado.observe(viewLifecycleOwner) { libro ->
+            adapter.marcarSeleccionado(libro?.id)
+            mostrarBarraEdicion(libro != null)
+        }
     }
 
     private fun abrirEditar(libro: Libro) {
@@ -79,12 +122,14 @@ class BibliotecaFragment : Fragment(R.layout.fragment_biblioteca) {
         (requireActivity() as MainActivity).abrirSeccion(EditarLibroFragment.nuevo(libro.id))
     }
 
+    /** "Atrás" con un libro seleccionado: cierra el menú si está abierto o quita la selección. */
     private val atrasConSeleccion = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             val main = requireActivity() as MainActivity
-            if (main.menuAbierto()) main.cerrarMenu() else salirModoSeleccion()
+            if (main.menuAbierto()) main.cerrarMenu() else viewModel.quitarSeleccion()
         }
     }
+
     override fun onDestroyView() {
         // Si se sale de la pantalla en modo selección, se devuelve la barra de navegación
         (requireActivity() as MainActivity).mostrarBarraNavegacion(true)
@@ -92,37 +137,16 @@ class BibliotecaFragment : Fragment(R.layout.fragment_biblioteca) {
         super.onDestroyView()
     }
 
-    /**
-     * Selecciona un libro y muestra la barra de edición. Si ya estaba seleccionado,
-     * sale del modo selección.
-     *
-     * @param libro libro que se ha tocado o mantenido pulsado.
-     */
-    private fun seleccionar(libro: Libro) {
-        if (adapter.seleccionado?.id == libro.id) {
-            salirModoSeleccion()
-            return
-        }
-        Log.d(TAG, "Seleccionado: ${libro.titulo}")
-        adapter.seleccionar(libro)
-        mostrarBarraEdicion(true)
-    }
-
-    private fun salirModoSeleccion() {
-        adapter.seleccionar(null)
-        mostrarBarraEdicion(false)
-    }
-
     private fun mostrarBarraEdicion(visible: Boolean) {
         barraEdicion.isVisible = visible
+        fabAnadir.isVisible = !visible // en modo selección ya está "Añadir" en la barra
         (requireActivity() as MainActivity).mostrarBarraNavegacion(!visible)
         atrasConSeleccion.isEnabled = visible
     }
 
     /**
-     * Evento AÑADIR: abre un diálogo para crear un libro nuevo (el título es obligatorio).
-     * Se guarda en [LibrosRepositorio] dentro de la lista que se está viendo y se inserta
-     * en el RecyclerView con animación.
+     * Evento AÑADIR: abre un diálogo para crear un libro nuevo. La validación (título
+     * obligatorio) la hace el ViewModel; el libro se crea en la lista que se está viendo.
      */
     private fun dialogoAnadir() {
         val vista = layoutInflater.inflate(R.layout.anadir_libro, null)
@@ -135,30 +159,24 @@ class BibliotecaFragment : Fragment(R.layout.fragment_biblioteca) {
             .setView(vista)
             .setNegativeButton(R.string.cancelar, null)
             .setPositiveButton(R.string.anadir) { _, _ ->
-                val titulo = etTitulo.text.toString().trim()
-                if (titulo.isEmpty()) {
-                    Toast.makeText(requireContext(), R.string.error_titulo_obligatorio, Toast.LENGTH_SHORT).show()
+                val libro = viewModel.anadirLibro(
+                    etTitulo.text.toString(), etAutor.text.toString(), etPaginas.text.toString()
+                )
+                if (libro == null) {
+                    avisar(getString(R.string.error_titulo_obligatorio))
                     return@setPositiveButton
                 }
-                val paginas = etPaginas.text.toString().toIntOrNull() ?: 0
-                val leidas = if (listaActual == ListaLibro.LEIDOS) paginas else 0
-
-                etBuscar.text?.clear() // para que el libro nuevo se vea seguro
-                val libro = LibrosRepositorio.anadir(
-                    titulo, etAutor.text.toString().trim(), paginas, leidas, listaActual
-                )
-                adapter.anadir(libro)
-                rvLibros.scrollToPosition(adapter.itemCount - 1)
-                salirModoSeleccion()
-
+                etBuscar.text?.clear() // el ViewModel ya ha borrado la búsqueda; el campo también
+                irAlLibroId = libro.id
                 Log.d(TAG, "Añadido: $libro")
-                avisar(getString(R.string.toast_anadido, libro.titulo, getString(listaActual.nombre)))
+                avisar(getString(R.string.toast_anadido, libro.titulo, getString(libro.lista.nombre)))
             }
             .show()
     }
+
     /**
-     * Evento MODIFICAR: permite cambiar el libro de lista. Como deja de pertenecer a la lista
-     * visible, se quita del RecyclerView. Si pasa a Leídos, se marcan todas sus páginas como leídas.
+     * Evento MODIFICAR: cambia el libro de lista. Como deja de pertenecer a la lista visible,
+     * desaparece del RecyclerView (lo calcula el filtro del ViewModel).
      *
      * @param libro libro seleccionado.
      */
@@ -171,22 +189,18 @@ class BibliotecaFragment : Fragment(R.layout.fragment_biblioteca) {
             .setSingleChoiceItems(nombres, listas.indexOf(libro.lista)) { dialogo, posicion ->
                 val nueva = listas[posicion]
                 if (nueva != libro.lista) {
-                    libro.lista = nueva
-                    if (nueva == ListaLibro.LEIDOS) libro.paginaActual = libro.paginasTotales
-                    adapter.eliminar(libro)
-
-                    Log.d(TAG, "Movido: $libro")
+                    viewModel.moverLibro(libro, nueva)
+                    Log.d(TAG, "Movido: ${libro.titulo} -> $nueva")
                     avisar(getString(R.string.toast_movido, libro.titulo, getString(nueva.nombre)))
                 }
                 dialogo.dismiss()
-                salirModoSeleccion()
             }
             .setNegativeButton(R.string.cancelar, null)
             .show()
     }
+
     /**
-     * Evento ELIMINAR: pide confirmación y, si se acepta, borra el libro del repositorio
-     * y de la lista.
+     * Evento ELIMINAR: pide confirmación y, si se acepta, el ViewModel borra el libro.
      *
      * @param libro libro seleccionado.
      */
@@ -196,10 +210,7 @@ class BibliotecaFragment : Fragment(R.layout.fragment_biblioteca) {
             .setMessage(getString(R.string.eliminar_mensaje, libro.titulo))
             .setNegativeButton(R.string.cancelar, null)
             .setPositiveButton(R.string.eliminar) { _, _ ->
-                LibrosRepositorio.eliminar(libro)
-                adapter.eliminar(libro)
-                salirModoSeleccion()
-
+                viewModel.eliminarLibro(libro)
                 Log.d(TAG, "Eliminado: $libro")
                 avisar(getString(R.string.toast_eliminado, libro.titulo))
             }

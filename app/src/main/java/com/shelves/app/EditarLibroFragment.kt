@@ -11,22 +11,25 @@ import android.widget.Toast
 import androidx.core.os.bundleOf
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.ViewModelProvider
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.progressindicator.LinearProgressIndicator
 
 /**
  * Pantalla para editar un libro: página actual, valoración, reseña y lista.
  *
- * Recibe el id del libro por `arguments` (ver [nuevo]), lo busca en [LibrosRepositorio]
- * y, al guardar, modifica ese mismo libro. La barra de progreso se recalcula mientras
- * se escribe la página.
+ * Recibe el id del libro por `arguments` (ver [nuevo]) y usa el mismo [BibliotecaViewModel]
+ * que la Biblioteca (ámbito de la Activity). Al guardar, solo le pasa lo que ha escrito el
+ * usuario: el ViewModel valida los datos y actualiza el libro, y la lista de la Biblioteca
+ * se refresca sola al volver. La barra de progreso se recalcula mientras se escribe la página.
  */
 class EditarLibroFragment : Fragment(R.layout.fragment_editar_libro) {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        val libro = LibrosRepositorio.buscarPorId(requireArguments().getInt(ARG_ID))
+        val viewModel = ViewModelProvider(requireActivity())[BibliotecaViewModel::class.java]
+        val libro = viewModel.buscarPorId(requireArguments().getInt(ARG_ID))
         if (libro == null) { // por si acaso: libro que ya no existe
             parentFragmentManager.popBackStack()
             return
@@ -67,17 +70,15 @@ class EditarLibroFragment : Fragment(R.layout.fragment_editar_libro) {
         actualizarProgreso()
         etPagina.doAfterTextChanged { actualizarProgreso() }
 
-        // Guardar: modificamos el libro en el repositorio y volvemos a la Biblioteca
+        // Guardar: el ViewModel valida y actualiza el libro; volvemos a la Biblioteca
         view.findViewById<View>(R.id.btnGuardarLibro).setOnClickListener {
-            libro.paginaActual = (etPagina.text.toString().toIntOrNull() ?: 0).coerceIn(0, libro.paginasTotales)
-            libro.valoracion = rating.rating
-            libro.resena = etResena.text.toString().trim()
-            libro.lista = when (chips.checkedChipId) {
+            val lista = when (chips.checkedChipId) {
                 R.id.chipEditarLeidos -> ListaLibro.LEIDOS
                 R.id.chipEditarQuieroLeer -> ListaLibro.QUIERO_LEER
                 else -> ListaLibro.LEYENDO
             }
-            Log.d(TAG, "Libro modificado: $libro")
+            viewModel.guardarEdicion(libro.id, etPagina.text.toString(), rating.rating, etResena.text.toString(), lista)
+            Log.d(TAG, "Libro modificado: ${libro.titulo}")
             Toast.makeText(requireContext(), R.string.toast_guardado, Toast.LENGTH_SHORT).show()
             parentFragmentManager.popBackStack()
         }

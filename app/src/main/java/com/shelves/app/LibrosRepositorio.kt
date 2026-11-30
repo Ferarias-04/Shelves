@@ -49,24 +49,33 @@ object LibrosRepositorio {
         return libro
     }
 
+    /** Devuelve una copia de todos los libros (así nadie puede modificar la lista interna). */
+    fun todos(): List<Libro> = libros.toList()
+
+    /**
+     * Busca un libro por su id.
+     *
+     * @param id identificador del libro.
+     * @return el libro, o null si no existe.
+     */
     fun buscarPorId(id: Int): Libro? = libros.find { it.id == id }
 
-    fun eliminar(libro: Libro) {
-        libros.removeAll { it.id == libro.id }
+    /**
+     * Sustituye un libro por su versión modificada (se localiza por el id).
+     *
+     * @param libro libro con los datos nuevos.
+     */
+    fun actualizar(libro: Libro) {
+        val pos = libros.indexOfFirst { it.id == libro.id }
+        if (pos >= 0) libros[pos] = libro
     }
 
     /**
-     * Devuelve los libros de una lista cuyo título o autor contiene el texto buscado.
+     * Borra un libro del repositorio.
      *
-     * @param lista lista que se está viendo (Leyendo, Leídos o Quiero leer).
-     * @param texto texto del buscador; si está vacío, no se filtra por texto.
-     * @return libros que cumplen las dos condiciones, sin distinguir mayúsculas.
+     * @param libro libro que se elimina; se localiza por su id.
      */
-    fun filtrar(lista: ListaLibro, texto: String): List<Libro> =
-        libros.filter {
-            it.lista == lista &&
-                    (texto.isBlank() ||
-                            it.titulo.contains(texto, ignoreCase = true) ||
-                            it.autor.contains(texto, ignoreCase = true))
-        }
+    fun eliminar(libro: Libro) {
+        libros.removeAll { it.id == libro.id }
+    }
 }
