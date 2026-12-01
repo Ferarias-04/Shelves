@@ -19,23 +19,47 @@
         tools:targetApi="p" />
 
     <!-- Buscador -->
-    <com.google.android.material.textfield.TextInputLayout
-        style="@style/Widget.Shelves.TextInputLayout"
+    <!-- Buscador + botón de filtros avanzados -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:hint="@string/biblioteca_buscar"
-        app:boxStrokeColor="?attr/colorOnSurface"
-        app:endIconMode="clear_text">
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-        <com.google.android.material.textfield.TextInputEditText
-            android:id="@+id/etBuscar"
-            android:layout_width="match_parent"
+        <com.google.android.material.textfield.TextInputLayout
+            style="@style/Widget.Shelves.TextInputLayout"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:imeOptions="actionSearch"
-            android:importantForAutofill="no"
-            android:inputType="text" />
-    </com.google.android.material.textfield.TextInputLayout>
+            android:layout_weight="1"
+            android:hint="@string/biblioteca_buscar"
+            app:boxStrokeColor="?attr/colorOnSurface"
+            app:endIconMode="clear_text">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/etBuscar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:imeOptions="actionSearch"
+                android:importantForAutofill="no"
+                android:inputType="text" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <!-- Accesibilidad: 48dp y contentDescription (cambia a "Filtros (activos)" desde el Fragment) -->
+        <ImageButton
+            android:id="@+id/btnFiltros"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/filtros_desc"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/filtrar"
+            android:tooltipText="@string/filtros_desc"
+            app:tint="@color/shelves_on_surface"
+            tools:targetApi="o" />
+    </LinearLayout>
 
     <!-- Listas -->
     <com.google.android.material.chip.ChipGroup
@@ -86,6 +110,17 @@
             app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
             tools:itemCount="5"
             tools:listitem="@layout/item_libro" />
+        <!-- Se ve solo cuando la lista está vacía. liveRegion: TalkBack lo anuncia al aparecer -->
+        <TextView
+            android:id="@+id/tvVacio"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:accessibilityLiveRegion="polite"
+            android:text="@string/biblioteca_vacia"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="16sp"
+            android:visibility="gone" />
 
         <!-- Accesibilidad: contentDescription para TalkBack; el FAB mide 56dp (mínimo 48dp) -->
         <com.google.android.material.floatingactionbutton.FloatingActionButton

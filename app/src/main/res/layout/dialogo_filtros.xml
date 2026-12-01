@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="24dp"
+    android:paddingTop="16dp">
+
+    <!-- Valoración mínima -->
+    <TextView
+        android:id="@+id/tvValoracionMinima"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:labelFor="@+id/sliderValoracion"
+        android:textColor="?attr/colorOnSurface"
+        android:textSize="16sp" />
+
+    <com.google.android.material.slider.Slider
+        android:id="@+id/sliderValoracion"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:contentDescription="@string/filtros_titulo"
+        android:stepSize="1"
+        android:valueFrom="0"
+        android:valueTo="5" />
+
+    <!-- Orden -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="@string/filtros_ordenar"
+        android:textColor="?attr/colorOnSurface"
+        android:textSize="16sp" />
+
+    <RadioGroup
+        android:id="@+id/rgOrden"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <RadioButton
+            android:id="@+id/rbTitulo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/orden_titulo"
+            android:textSize="16sp" />
+
+        <RadioButton
+            android:id="@+id/rbAutor"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/orden_autor"
+            android:textSize="16sp" />
+
+        <RadioButton
+            android:id="@+id/rbProgreso"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/orden_progreso"
+            android:textSize="16sp" />
+    </RadioGroup>
+</LinearLayout>

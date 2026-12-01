@@ -1,5 +1,6 @@
 package com.shelves.app
 
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.util.Log
 import android.view.View
@@ -13,6 +14,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import android.widget.ImageButton
+import androidx.appcompat.widget.TooltipCompat
+import androidx.core.content.ContextCompat
+import androidx.core.widget.ImageViewCompat
 
 /**
  * Pestaña Biblioteca: muestra los libros del usuario en un RecyclerView.
@@ -32,6 +37,8 @@ class BibliotecaFragment : Fragment(R.layout.fragment_biblioteca) {
     private lateinit var etBuscar: EditText
     private lateinit var barraEdicion: View
     private lateinit var fabAnadir: View
+    private lateinit var btnFiltros: ImageButton
+    private lateinit var tvVacio: View
 
     /** Id del libro recién añadido, para hacer scroll hasta él cuando aparezca en la lista. */
     private var irAlLibroId: Int? = null
@@ -54,6 +61,7 @@ class BibliotecaFragment : Fragment(R.layout.fragment_biblioteca) {
         rvLibros.adapter = adapter // el LayoutManager está en el XML
         barraEdicion = view.findViewById(R.id.barraEdicion)
         etBuscar = view.findViewById(R.id.etBuscar)
+        tvVacio = view.findViewById(R.id.tvVacio)
 
         configurarFiltros(view)
         configurarBarraEdicion(view)
@@ -83,6 +91,11 @@ class BibliotecaFragment : Fragment(R.layout.fragment_biblioteca) {
             )
         }
         etBuscar.doAfterTextChanged { viewModel.setBusqueda(it.toString()) }
+        // Filtros avanzados: se abre el diálogo, que habla directamente con el ViewModel
+        btnFiltros = view.findViewById(R.id.btnFiltros)
+        btnFiltros.setOnClickListener {
+            FiltrosDialogFragment().show(parentFragmentManager, FiltrosDialogFragment.TAG)
+        }
     }
 
     private fun configurarBarraEdicion(view: View) {
@@ -110,10 +123,20 @@ class BibliotecaFragment : Fragment(R.layout.fragment_biblioteca) {
                     irAlLibroId = null
                 }
             }
+            tvVacio.isVisible = libros.isEmpty()
         }
         viewModel.seleccionado.observe(viewLifecycleOwner) { libro ->
             adapter.marcarSeleccionado(libro?.id)
             mostrarBarraEdicion(libro != null)
+        }
+        viewModel.filtrosActivos.observe(viewLifecycleOwner) { activos ->
+            val color = if (activos) R.color.shelves_primary else R.color.shelves_on_surface
+            ImageViewCompat.setImageTintList(
+                btnFiltros, ColorStateList.valueOf(ContextCompat.getColor(requireContext(), color))
+            )
+            val desc = getString(if (activos) R.string.filtros_desc_activos else R.string.filtros_desc)
+            btnFiltros.contentDescription = desc
+            TooltipCompat.setTooltipText(btnFiltros, desc)
         }
     }
 

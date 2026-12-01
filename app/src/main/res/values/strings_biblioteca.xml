@@ -38,4 +38,18 @@
     <string name="toast_anadido">«%1$s» añadido a %2$s</string>
     <string name="toast_movido">«%1$s» movido a %2$s</string>
     <string name="toast_eliminado">«%1$s» eliminado</string>
+
+    <!-- Filtros avanzados -->
+    <string name="filtros_titulo">Filtros</string>
+    <string name="filtros_valoracion">Valoración mínima: %1$d de 5</string>
+    <string name="filtros_valoracion_todas">Valoración mínima: todas</string>
+    <string name="filtros_ordenar">Ordenar por</string>
+    <string name="orden_titulo">Título (A-Z)</string>
+    <string name="orden_autor">Autor (A-Z)</string>
+    <string name="orden_progreso">Progreso (de mayor a menor)</string>
+    <string name="filtros_aplicar">Aplicar</string>
+    <string name="filtros_quitar">Quitar filtros</string>
+    <string name="filtros_desc">Filtros</string>
+    <string name="filtros_desc_activos">Filtros (activos)</string>
+    <string name="biblioteca_vacia">No hay libros con estos filtros</string>
 </resources>

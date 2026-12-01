@@ -33,6 +33,21 @@ class BibliotecaViewModel : ViewModel() {
     /** Texto del buscador. */
     private val _busqueda = MutableLiveData("")
 
+    /** Valoración mínima del filtro avanzado (0 = sin filtro). */
+    private val _valoracionMinima = MutableLiveData(0f)
+    val valoracionMinima: LiveData<Float> = _valoracionMinima
+
+    /** Orden de la lista (filtro avanzado). */
+    private val _orden = MutableLiveData(Orden.TITULO)
+    val orden: LiveData<Orden> = _orden
+
+    /** true si el filtro avanzado no está en sus valores por defecto (para marcar el botón). */
+    val filtrosActivos: LiveData<Boolean> = MediatorLiveData<Boolean>().apply {
+        val recalcular = { value = (_valoracionMinima.value ?: 0f) > 0f || _orden.value != Orden.TITULO }
+        addSource(_valoracionMinima) { recalcular() }
+        addSource(_orden) { recalcular() }
+    }
+
     /**
      * Libros que se muestran en el RecyclerView: la lista completa con los filtros aplicados.
      * Se recalcula sola cada vez que cambian los libros, la lista o la búsqueda.
@@ -74,23 +89,59 @@ class BibliotecaViewModel : ViewModel() {
     }
 
     /**
-     * Aplica todos los filtros a la lista completa. Es el único sitio donde se filtra:
-     * para añadir un criterio nuevo, se añade aquí (y un `MutableLiveData` + `addSource`
+     * Aplica los filtros del diálogo de filtros avanzados. Quita la selección,
+     * porque el libro seleccionado puede dejar de verse.
+     *
+     * @param minima valoración mínima (0-5); 0 muestra todos los libros.
+     * @param orden cómo se ordena la lista.
+     */
+    fun setFiltrosAvanzados(minima: Float, orden: Orden) {
+        _seleccionado.value = null
+        _valoracionMinima.value = minima.coerceIn(0f, 5f)
+        _orden.value = orden
+    }
+
+    /** Vuelve a los valores por defecto: sin valoración mínima y ordenado por título. */
+    fun quitarFiltrosAvanzados() {
+        setFiltrosAvanzados(0f, Orden.TITULO)
+    }
+
+    /**
+     * Aplica todos los filtros a la lista completa y la ordena. Es el único sitio donde se
+     * filtra: para añadir un criterio nuevo, se añade aquí (y un `MutableLiveData` + `addSource`
      * para guardarlo).
      *
-     * Criterios actuales: lista (chips) + texto en el título o el autor (buscador).
+     * Criterios:
+     * - Lista (chips Leyendo / Leídos / Quiero leer).
+     * - Texto en el título o el autor (buscador).
+     * - Valoración mínima (diálogo de filtros avanzados).
      *
-     * @return libros que cumplen todos los criterios.
+     * Después se ordena según [orden]: por título o autor (A-Z) o por progreso (de mayor a menor).
+     * Se parte siempre de [_libros] (la lista completa), nunca de la ya filtrada.
+     *
+     * @return libros que cumplen todos los criterios, ya ordenados.
      */
     private fun aplicarFiltros(): List<Libro> {
         val todos = _libros.value.orEmpty()
         val lista = _lista.value
         val texto = _busqueda.value.orEmpty().trim()
-        return todos.filter { libro ->
+        val minima = _valoracionMinima.value ?: 0f
+
+        //el libro tiene que cumplir TODOS los criterios a la vez
+        val filtrados = todos.filter { libro ->
             libro.lista == lista &&
-                (texto.isEmpty() ||
-                    libro.titulo.contains(texto, ignoreCase = true) ||
-                    libro.autor.contains(texto, ignoreCase = true))
+                    libro.valoracion >= minima &&
+                    (texto.isEmpty() ||
+                            libro.titulo.contains(texto, ignoreCase = true) ||
+                            libro.autor.contains(texto, ignoreCase = true))
+        }
+
+        //ordenamos resultado
+        return when (_orden.value) {
+            Orden.AUTOR -> filtrados.sortedBy { it.autor.lowercase() }
+            Orden.PROGRESO -> filtrados.sortedByDescending { it.porcentaje }
+            //titulo por defecto
+            else -> filtrados.sortedBy { it.titulo.lowercase() }
         }
     }
 
