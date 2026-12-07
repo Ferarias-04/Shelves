@@ -72,8 +72,6 @@ class LibroViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
             onLongClick(libro)
             true // true = evento consumido, no se lanza también el click normal
         }
-        // TODO (Adriana): añadir un botón con id btnMenuLibro en item_libro.xml y conectarlo así:
-        // itemView.findViewById<View>(R.id.btnMenuLibro).setOnClickListener { onMenuClick?.invoke(libro, it) }
 
         // Accesibilidad: TalkBack lee la fila entera de una vez y anuncia qué hace cada gesto
         itemView.isSelected = seleccionado
