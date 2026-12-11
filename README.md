@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/Material%203-397367?style=for-the-badge&logo=materialdesign&logoColor=white" alt="Material 3">
   <img src="https://img.shields.io/badge/minSdk-24-3C222D?style=for-the-badge" alt="minSdk 24">
   <img src="https://img.shields.io/badge/Arquitectura-MVVM-397367?style=for-the-badge&labelColor=3C222D" alt="Arquitectura MVVM">
-  <img src="https://img.shields.io/badge/Actividad-07.1-B0E0FD?style=for-the-badge&labelColor=3C222D" alt="Actividad 07.1">
+  <img src="https://img.shields.io/badge/Actividad-07.2-B0E0FD?style=for-the-badge&labelColor=3C222D" alt="Actividad 07.2">
 </p>
 
 # Shelves 📚
@@ -33,11 +33,20 @@ Proyecto del ciclo de **Desarrollo de Aplicaciones Multiplataforma (DAM)** del I
 | 04 | Prototipo de baja fidelidad | ✅ |
 | 05 | Interfaz del prototipo en XML | ✅ |
 | 06 | Menús, navegación y listas dinámicas | ✅ |
-| **07.1** | **ViewModel y observabilidad (MVVM)** | ✅ **Esta versión** |
+| 07.1 | ViewModel y observabilidad (MVVM) en Login y Registro | ✅ |
+| **07.2** | **Eventos y filtros de la lista con ViewModel** | ✅ **Esta versión** |
 
-En la Actividad 06 la app ya funcionaba: pantalla de inicio animada, navegación entre todas las pantallas, un menú propio y dos listas dinámicas con eventos.
+En la Actividad 06 la app ya funcionaba: pantalla de inicio animada, navegación entre todas las pantallas, un menú propio y dos listas dinámicas con eventos. En la 07.1 reorganizamos el Login y el Registro con el patrón **MVVM**.
 
-En esta versión hemos **reorganizado el Login y el Registro con el patrón MVVM**. Ahora cada pantalla tiene un **ViewModel** que valida los datos y avisa a la Activity mediante **LiveData**. También hay un **repositorio de usuarios**, así que el Registro guarda la cuenta y el Login comprueba que exista. Lo explicamos en la sección **🏛️ Arquitectura MVVM**.
+En esta versión hemos llevado **MVVM a la Biblioteca**:
+
+- Toda la lógica de la lista (añadir, mover, editar, eliminar y filtrar) está en **`BibliotecaViewModel`**. Los fragments solo observan sus `LiveData` y le avisan de lo que hace el usuario.
+- El RecyclerView usa un **`ListAdapter` con `DiffUtil`**, que anima solo las filas que cambian.
+- Hay un **filtro con cuatro criterios** que se combinan: lista, texto, valoración mínima y orden.
+- Hay un **botón flotante "+"** para añadir libros.
+- El **registro** valida mejor el email y, al terminar, vuelve al login con un aviso.
+
+Lo explicamos en la sección **📚 Biblioteca con MVVM y filtros (Actividad 07.2)**.
 
 
 ---
@@ -68,7 +77,6 @@ flowchart LR
     S([Splash]) --> L[Login]
     L <--> R[Registro]
     L --> M
-    R --> M
 
     subgraph M[MainActivity]
         direction TB
@@ -78,6 +86,7 @@ flowchart LR
         MN{{Menú ☰}} --> PR[Preferencias]
         MN --> AY[Ayuda]
         B --> E[Editar libro]
+        B --> F[Filtros]
     end
 
     PR -. Cerrar sesión .-> L
@@ -98,9 +107,34 @@ La app tiene **una activity contenedora** (`MainActivity`) y casi todas las pant
 
 - Los datos de cada campo se validan (que no estén vacíos y que tengan el formato correcto). Si algo falla, se marca con un **error en rojo** en el propio campo.
 - El Registro guarda el usuario nuevo y el Login comprueba que la cuenta exista.
-- Al entrar en la app se borran el Login y el Registro de la pila de pantallas, así el botón "atrás" cierra la app en vez de volver al formulario.
+- Al registrarse, sale un aviso (*"Usuario «…» dado de alta correctamente. Ya puedes iniciar sesión"*) y se vuelve al Login con el nombre de usuario ya escrito. Solo hace falta escribir la contraseña para entrar.
+- Al entrar en la app se cierra el Login, así el botón "atrás" cierra la app en vez de volver al formulario.
 
 Desde la Actividad 07.1 estas dos pantallas siguen el patrón **MVVM**. Se explica con detalle en la sección siguiente.
+
+### ⬇️ Barra inferior
+
+Tiene tres pestañas: **Inicio · Biblioteca · Perfil**. Al pulsar una, `MainActivity` sustituye el fragment del contenedor central (`replace`) con un fundido, y cambia el icono de la pestaña por su versión rellena (`*_active`).
+
+### ☰ Menú hamburguesa
+
+**No es un Navigation Drawer.** Es un fragment propio (`MenuFragment`) que aparece encima de toda la pantalla, siguiendo el diseño del prototipo:
+
+1. Al pulsar ☰, `MainActivity` añade `MenuFragment` a `overlay_container` (un contenedor que está por encima de todo) con una animación que lo desliza desde la izquierda.
+2. La transacción se guarda en el **back stack**, por eso el menú se cierra tanto con su botón como con el "atrás" del móvil.
+3. Desde el menú se puede:
+   - Abrir **Preferencias** o **Ayuda**. Se cierra el menú y la sección se abre en el contenedor central; con "atrás" se vuelve a la pestaña en la que estabas.
+   - Cambiar entre **modo claro y oscuro**.
+   - Pulsar los enlaces de **contacto** (Instagram, Threads y email). De momento solo muestran un aviso.
+
+**Funciones de `MainActivity` que controlan la navegación:**
+
+| Función | Qué hace |
+|---|---|
+| `navegarA(boton, fragment)` | Cambia de pestaña y marca el icono activo |
+| `abrirMenu()` / `cerrarMenu()` | Muestra u oculta el menú con su animación |
+| `abrirSeccion(fragment)` | Cierra el menú y abre Preferencias, Ayuda o Editar libro, guardándolo en el back stack |
+| `mostrarBarraNavegacion(visible)` | Oculta la barra inferior mientras se ve la barra de edición de la Biblioteca |
 
 ---
 
@@ -171,7 +205,8 @@ viewModel.errorUsuario.observe(this) { error ->
 | LiveData | Tipo | Significado |
 |---|---|---|
 | `errorUsuario`, `errorContrasena`… (uno por campo) | `Int?` | El id del texto de error (`R.string.error_...`), o `null` si el campo está bien. Guardamos el id y no el texto porque el ViewModel no debe usar `Context`; la Activity convierte el id en texto con `getString()` |
-| `loginCorrecto` / `registroCorrecto` | `Boolean` | Pasa a `true` cuando todo es correcto. La Activity lo observa y abre `MainActivity` |
+| `loginCorrecto` | `Boolean` | Pasa a `true` cuando el login es correcto. La Activity lo observa y abre `MainActivity` |
+| `usuarioRegistrado` | `String?` | Nombre del usuario recién dado de alta, o `null`. Cuando tiene valor, `RegistreActivity` muestra el aviso y vuelve al Login (07.2) |
 
 La navegación también se hace **dentro del observer**, no en el clic del botón: el botón solo avisa al ViewModel, y es el ViewModel quien decide si se puede entrar.
 
@@ -182,7 +217,8 @@ La navegación también se hace **dentro del observer**, no en el clic del botó
 | Función | Qué hace |
 |---|---|
 | `existeUsuario(nombre)` | Dice si ese nombre de usuario ya está registrado |
-| `registrar(usuario)` | Guarda un usuario nuevo |
+| `existeEmail(email)` | Dice si ya hay una cuenta con ese email (07.2) |
+| `registrar(usuario)` | Guarda un usuario nuevo si el usuario y el email están libres |
 | `comprobarLogin(nombre, contraseña)` | Dice si el usuario y la contraseña corresponden a una cuenta |
 
 De momento los usuarios se guardan en una **lista en memoria**, así que se borran al cerrar la app. Más adelante la cambiaremos por una base de datos o una API, y solo habrá que modificar el repositorio: los ViewModels y las Activities seguirán igual. Es un `object`, así que el Login y el Registro comparten los mismos datos y no hace falta una Factory para pasárselo al ViewModel.
@@ -197,7 +233,7 @@ Las reglas de validación están en funciones de extensión de `String`. Una fun
 |---|---|
 | `esUsuarioValido()` | De 3 a 20 caracteres: letras, números, `.` o `_` |
 | `esNombreValido()` | Letras (también con tildes), espacios, `'` o `-`; de 2 a 40 caracteres |
-| `esEmailValido()` | Formato de email (`algo@dominio.ext`) |
+| `esEmailValido()` | Formato `algo@dominio.ext`, por ejemplo `algo@gmail.com`. La extensión debe tener al menos 2 letras y no se permiten puntos al principio, al final ni seguidos. No usamos `Patterns.EMAIL_ADDRESS` de Android porque acepta cosas como `algo@gmail.c` |
 | `esPasswordValida()` | Mínimo 8 caracteres, con al menos una letra y un número |
 
 ### Validaciones de cada pantalla
@@ -217,39 +253,142 @@ Cada campo se comprueba en este orden: **primero que no esté vacío y después 
 |---|---|
 | Usuario | Obligatorio → formato de usuario → que no exista ya (*"Este nombre de usuario ya existe"*) |
 | Nombre / Apellido | Obligatorio → formato de nombre |
-| Email | Obligatorio → formato de email |
+| Email | Obligatorio → formato de email → que no exista ya (*"Ya hay una cuenta con este email"*) |
 | Contraseña | Obligatoria → formato de contraseña |
 | Confirmar contraseña | Obligatoria → que sea igual que la contraseña |
 
-Si todo es correcto, el Registro guarda el usuario en el repositorio y entra en la app.
+Si todo es correcto, el Registro guarda el usuario en el repositorio, muestra un **Toast** de alta correcta y **vuelve al Login**. El Login abre el Registro con `registerForActivityResult`, y así recibe el nombre del usuario nuevo y lo escribe en su campo.
 
-### Documentación del código
+---
 
-Las clases ViewModel, cada LiveData, el repositorio y las funciones de validación están comentados en formato **JavaDoc/KDoc** (`/** ... */`, con `@param`, `@return` y `@see`). Explican para qué sirve cada parte y por qué está hecha así.
+## 📚 Biblioteca con MVVM y filtros (Actividad 07.2)
 
-### ⬇️ Barra inferior
+En la Actividad 06 la Biblioteca ya permitía añadir, mover, editar y eliminar libros, pero el `BibliotecaFragment` lo hacía todo: llamaba al repositorio, modificaba los libros y avisaba al Adapter de cada cambio. Ahora sigue el mismo patrón MVVM que el Login.
 
-Tiene tres pestañas: **Inicio · Biblioteca · Perfil**. Al pulsar una, `MainActivity` sustituye el fragment del contenedor central (`replace`) con un fundido, y cambia el icono de la pestaña por su versión rellena (`*_active`).
+```mermaid
+flowchart LR
+    U((Usuario)) -->|toca, escribe, filtra| V["View<br/>BibliotecaFragment<br/>EditarLibroFragment<br/>FiltrosDialogFragment"]
+    V -->|"anadirLibro() / moverLibro()<br/>guardarEdicion() / eliminarLibro()<br/>setLista() / setBusqueda()<br/>setFiltrosAvanzados()"| VM[BibliotecaViewModel]
+    VM -->|lee y guarda| R[(LibrosRepositorio)]
+    VM -.->|"LiveData: librosFiltrados,<br/>seleccionado, filtrosActivos…"| V
+    V -->|"submitList()"| AD[LibroAdapter<br/>ListAdapter + DiffUtil]
+    AD -->|crea y rellena| VH[LibroViewHolder]
+```
 
-### ☰ Menú hamburguesa
+### Reparto de responsabilidades
 
-**No es un Navigation Drawer.** Es un fragment propio (`MenuFragment`) que aparece encima de toda la pantalla, siguiendo el diseño del prototipo:
+| Clase | Capa | Qué hace | Qué **no** hace |
+|---|---|---|---|
+| `Libro` | Model | `data class` **inmutable** (todo `val`). Para cambiar un libro se crea una copia con `copy()` | No se modifica nunca directamente |
+| `LibrosRepositorio` | Model | Guarda los libros: `anadir()`, `todos()`, `buscarPorId()`, `actualizar()` y `eliminar()` | No filtra ni valida |
+| `BibliotecaViewModel` | ViewModel | Valida los datos, modifica los libros a través del repositorio, guarda los filtros y calcula qué libros se ven | No usa `Context` ni vistas |
+| `BibliotecaFragment` | View | Observa los LiveData, pinta la lista y abre los diálogos. Le pasa al ViewModel lo que hace el usuario | No toca el repositorio ni filtra |
+| `EditarLibroFragment` | View | Muestra los datos del libro y, al guardar, llama a `guardarEdicion()` | No modifica el libro |
+| `FiltrosDialogFragment` | View | Muestra los filtros avanzados actuales y, al pulsar *Aplicar*, se los pasa al ViewModel | No filtra |
+| `LibroAdapter` / `LibroViewHolder` | View | Muestran la lista que les llega | No deciden nada: los eventos salen como *lambdas* hacia el fragment |
 
-1. Al pulsar ☰, `MainActivity` añade `MenuFragment` a `overlay_container` (un contenedor que está por encima de todo) con una animación que lo desliza desde la izquierda.
-2. La transacción se guarda en el **back stack**, por eso el menú se cierra tanto con su botón como con el "atrás" del móvil.
-3. Desde el menú se puede:
-   - Abrir **Preferencias** o **Ayuda**. Se cierra el menú y la sección se abre en el contenedor central; con "atrás" se vuelve a la pestaña en la que estabas.
-   - Cambiar entre **modo claro y oscuro**.
-   - Pulsar los enlaces de **contacto** (Instagram, Threads y email). De momento solo muestran un aviso.
+**El ViewModel lo comparten tres pantallas.** `BibliotecaFragment`, `EditarLibroFragment` y `FiltrosDialogFragment` lo obtienen con el **ámbito de la Activity**:
 
-**Funciones de `MainActivity` que controlan la navegación:**
+```kotlin
+viewModel = ViewModelProvider(requireActivity())[BibliotecaViewModel::class.java]
+```
+
+Así, cuando se guarda un libro en *Editar libro* o se aplica un filtro en el diálogo, la Biblioteca se actualiza sola, porque las tres observan el mismo objeto. Además, el ViewModel sobrevive al giro de pantalla, así que no se pierden ni los filtros ni el libro seleccionado.
+
+### `BibliotecaViewModel`
+
+**LiveData que publica:**
+
+| LiveData | Tipo | Significado |
+|---|---|---|
+| `librosFiltrados` | `List<Libro>` | Los libros que se ven en el RecyclerView, ya filtrados y ordenados. Es un `MediatorLiveData` que se recalcula solo cuando cambian los libros o cualquier filtro |
+| `lista` | `ListaLibro` | Lista elegida en los chips (*Leyendo*, *Leídos* o *Quiero leer*) |
+| `valoracionMinima` / `orden` | `Float` / `Orden` | Filtros avanzados, que el diálogo lee al abrirse |
+| `filtrosActivos` | `Boolean` | `true` si hay filtros avanzados aplicados; el botón de filtros cambia de color y de descripción |
+| `seleccionado` | `Libro?` | Libro marcado con pulsación larga. Si tiene valor, se ve la barra de edición |
+
+**Eventos que modifican la lista:**
 
 | Función | Qué hace |
 |---|---|
-| `navegarA(boton, fragment)` | Cambia de pestaña y marca el icono activo |
-| `abrirMenu()` / `cerrarMenu()` | Muestra u oculta el menú con su animación |
-| `abrirSeccion(fragment)` | Cierra el menú y abre Preferencias, Ayuda o Editar libro, guardándolo en el back stack |
-| `mostrarBarraNavegacion(visible)` | Oculta la barra inferior mientras se ve la barra de edición de la Biblioteca |
+| `anadirLibro(titulo, autor, paginas)` | Valida que el título no esté vacío y crea el libro en la lista que se está viendo (si es *Leídos*, con todas las páginas leídas). Devuelve `null` si el título falta, y el fragment muestra el error |
+| `moverLibro(libro, lista)` | Cambia el libro de lista con `copy()` |
+| `guardarEdicion(id, pagina, valoracion, reseña, lista)` | Guarda los cambios de *Editar libro*. La página se ajusta para que esté entre 0 y el total |
+| `eliminarLibro(libro)` | Borra el libro (el fragment pide confirmación antes) |
+
+Después de cada cambio, el ViewModel vuelve a leer la lista completa del repositorio, y el `MediatorLiveData` recalcula la lista filtrada.
+
+### `LibroAdapter` y `LibroViewHolder`
+
+En la Actividad 06 el Adapter era un `RecyclerView.Adapter` normal, y el fragment tenía que llamar a mano a `notifyItemInserted()`, `notifyItemRemoved()`… en cada evento. Ahora es un **`ListAdapter`**:
+
+```kotlin
+viewModel.librosFiltrados.observe(viewLifecycleOwner) { libros ->
+    adapter.submitList(libros)
+}
+```
+
+- El fragment solo le pasa la lista nueva con `submitList()`.
+- El **`DiffUtil`** compara la lista vieja con la nueva en segundo plano y anima solo las filas que han cambiado (inserciones, borrados, cambios y movimientos al reordenar):
+   - `areItemsTheSame`: ¿es el mismo libro? Se compara por `id`.
+   - `areContentsTheSame`: ¿tiene los mismos datos? Se compara con `==`. Funciona porque `Libro` es una `data class` inmutable; si se modificara el mismo objeto, el `DiffUtil` no podría ver la diferencia.
+- `marcarSeleccionado(id)` redibuja solo las dos filas que cambian al seleccionar otro libro.
+
+El `LibroViewHolder` no ha cambiado: guarda las vistas de la fila, las rellena en `bind()`, asigna los eventos (`onClick` / `onLongClick`) y prepara la descripción para TalkBack.
+
+**Eventos de la lista:**
+
+| Gesto | Qué pasa |
+|---|---|
+| Tocar un libro | Se abre *Editar libro* |
+| Botón flotante **+** | Diálogo para **añadir** un libro a la lista actual. Se ve siempre, también con la lista vacía. Al añadir, la lista se desplaza hasta el libro nuevo |
+| Mantener pulsado | Selecciona el libro y aparece la barra de edición (mover, añadir, eliminar) |
+| ↔️ en la barra | **Mover** a otra lista |
+| 🗑️ en la barra | **Eliminar**, con confirmación |
+
+### 🔎 Filtros
+
+La lista se filtra con **cuatro criterios que se combinan**: un libro solo se ve si cumple todos a la vez.
+
+| Criterio | Dónde se elige | Regla |
+|---|---|---|
+| **Lista** | Chips *Leyendo / Leídos / Quiero leer* | El libro pertenece a esa lista |
+| **Texto** | Buscador | El título **o** el autor contienen el texto (sin distinguir mayúsculas) |
+| **Valoración mínima** | Diálogo de filtros (slider de 0 a 5) | `valoracion >= mínima`. Con 0 se ven todos |
+| **Orden** | Diálogo de filtros | Título (A-Z), autor (A-Z) o progreso (de mayor a menor) |
+
+Cada criterio se guarda en su propio `MutableLiveData` dentro del ViewModel, y todos se aplican en **un único sitio**, `aplicarFiltros()`:
+
+```kotlin
+private fun aplicarFiltros(): List<Libro> {
+    val filtrados = _libros.value.orEmpty().filter { libro ->
+        libro.lista == lista &&
+            libro.valoracion >= minima &&
+            (texto.isEmpty() || libro.titulo.contains(texto, true) || libro.autor.contains(texto, true))
+    }
+    return when (_orden.value) {
+        Orden.AUTOR -> filtrados.sortedBy { it.autor.lowercase() }
+        Orden.PROGRESO -> filtrados.sortedByDescending { it.porcentaje }
+        else -> filtrados.sortedBy { it.titulo.lowercase() }
+    }
+}
+```
+
+`librosFiltrados` es un `MediatorLiveData` que observa la lista completa y los cuatro filtros (`addSource`). Cuando cambia cualquiera de ellos, vuelve a llamar a `aplicarFiltros()`.
+
+**Siempre se filtra a partir de la lista completa** (`_libros`), nunca de la ya filtrada. Por eso, si se añade o se borra un libro con un filtro puesto y después se quita el filtro, no se pierde ningún libro.
+
+**Diálogo de filtros (`FiltrosDialogFragment`).** Es un `DialogFragment` que comparte el ViewModel:
+
+1. Al abrirse, lee `valoracionMinima` y `orden` del ViewModel para mostrar los filtros actuales.
+2. **Aplicar** llama a `setFiltrosAvanzados(minima, orden)`; **Quitar filtros** llama a `quitarFiltrosAvanzados()`, que vuelve a los valores por defecto; **Cancelar** cierra sin cambiar nada.
+3. El diálogo no toca la lista: es el ViewModel quien la recalcula, y la Biblioteca se actualiza porque la está observando.
+
+Cuando hay filtros avanzados activos, el botón de filtros se pinta del color principal y su descripción cambia a *"Filtros (activos)"*. Si con los filtros no queda ningún libro, aparece el mensaje *"No hay libros con estos filtros"*.
+
+### Documentación del código
+
+Las clases ViewModel, cada LiveData, los repositorios, el Adapter y el Holder, el diálogo de filtros y las funciones de validación están comentados en formato **JavaDoc/KDoc** (`/** ... */`, con `@param`, `@return` y `@see`). Explican para qué sirve cada parte y por qué está hecha así.
 
 ---
 
@@ -259,33 +398,17 @@ La app tiene **dos listas dinámicas** con su propio diseño de fila.
 
 ### 1. Biblioteca (lista vertical)
 
-```mermaid
-flowchart LR
-    REPO[(LibrosRepositorio)] -->|filtrar| FRAG[BibliotecaFragment]
-    FRAG -->|mostrar / anadir / eliminar| AD[LibroAdapter]
-    AD -->|crea y rellena| VH[LibroViewHolder]
-    VH -->|onClick / onLongClick| FRAG
-```
+Lista de los libros del usuario, con portada, autor y barra de progreso. Cada fila es una tarjeta (`item_libro.xml`). Desde la Actividad 07.2 funciona con `BibliotecaViewModel` y un `ListAdapter` con `DiffUtil`; las clases, los eventos y los filtros se explican en **📚 Biblioteca con MVVM y filtros**.
 
 | Clase | Para qué sirve |
 |---|---|
-| `Libro` | `data class` con los datos de un libro: título, autor, páginas, lista, valoración, reseña y portada. El porcentaje leído se calcula a partir de las páginas |
-| `ListaLibro` | `enum` con las tres listas: *Leyendo*, *Leídos* y *Quiero leer* |
-| `LibrosRepositorio` | `object` con los libros de prueba. Al ser un `object`, toda la app comparte los mismos datos |
-| `LibroViewHolder` | Guarda las vistas de una fila (`item_libro.xml`), para no buscarlas cada vez que se reutiliza al hacer scroll. Su función `bind()` pone los datos del libro y le asigna los eventos |
-| `LibroAdapter` | Conecta la lista de libros con el RecyclerView: `onCreateViewHolder` crea las filas, `onBindViewHolder` las rellena y `getItemCount` dice cuántas hay. Los clics no se programan aquí, se reciben como funciones (*lambdas*), así la lógica queda en el fragment |
+| `Libro` / `ListaLibro` | Datos de un libro (`data class` inmutable) y las tres listas (`enum`) |
+| `LibrosRepositorio` | Libros de prueba. Al ser un `object`, toda la app comparte los mismos datos |
+| `BibliotecaViewModel` | Lógica de la lista: eventos, filtros y selección |
+| `LibroAdapter` | `ListAdapter` que muestra la lista que le llega con `submitList()` |
+| `LibroViewHolder` | Guarda las vistas de una fila y las rellena en `bind()` |
 
-**Eventos de la lista:**
-
-| Gesto | Evento | Qué pasa |
-|---|---|---|
-| Tocar un libro | ✏️ **Modificar** | Se abre *Editar libro* (página actual, valoración, reseña y lista). Al guardar, el libro se actualiza |
-| Mantener pulsado | Seleccionar | El libro se marca con un borde verde y la barra inferior se cambia por la **barra de edición** |
-| ➕ en la barra | **Añadir** | Diálogo con título, autor y páginas. El libro aparece al final con animación (`notifyItemInserted`) |
-| ↔️ en la barra | **Modificar** (mover) | Diálogo para cambiar de lista. El libro desaparece de la lista actual (`notifyItemRemoved`) |
-| 🗑️ en la barra | **Eliminar** | Se pide confirmación y se borra el libro (`notifyItemRemoved`) |
-
-Todos los eventos escriben un **Log** (con el tag `Biblioteca`) y muestran un **Toast**. Además, la lista se puede filtrar con los **chips** de cada lista y con el **buscador** (por título o autor).
+Todos los eventos escriben un **Log** (con el tag `Biblioteca`) y muestran un **Toast**.
 
 ### 2. Libros más leídos del mes (lista horizontal, en Inicio)
 
@@ -302,7 +425,23 @@ Es un carrusel de portadas que se filtra por género con los chips (*General, Te
 
 ## ♿ Accesibilidad y usabilidad
 
-### Nuevo en la Actividad 06
+### Nuevo en la Actividad 07.2
+
+| Acción | Por qué |
+|---|---|
+| **Botón flotante "+"** siempre visible para añadir libros | Antes solo se podía añadir desde la barra de edición, que aparece al mantener pulsado un libro. Era difícil de descubrir y, con una lista vacía, imposible |
+| El "+" tiene `contentDescription` y tooltip (*"Añadir libro"*) y mide 56dp | TalkBack lo lee, y al mantenerlo pulsado se ve qué hace |
+| Botón de filtros de **48dp**, con `contentDescription` y tooltip | Tamaño táctil mínimo y descripción para TalkBack |
+| Si hay filtros activos, el botón cambia de color **y** de descripción (*"Filtros (activos)"*) | Se sabe que hay filtros puestos también sin ver el color |
+| Mensaje *"No hay libros con estos filtros"* con `accessibilityLiveRegion="polite"` | No se queda la pantalla en blanco sin explicación, y TalkBack lo anuncia al aparecer |
+| En el diálogo de filtros, el texto de la valoración está enlazado al slider (`labelFor`) y se actualiza mientras se arrastra (*"Valoración mínima: 3 de 5"*) | Se sabe en todo momento qué valor se está eligiendo |
+| Diálogo de filtros con **Quitar filtros** y **Cancelar** | Se puede volver atrás sin tener que deshacer cada filtro a mano |
+| Textos del diálogo en `sp` (16sp) | Respetan el tamaño de letra elegido en el móvil |
+| Los filtros y la selección se guardan en el ViewModel | No se pierden al girar la pantalla |
+| Email del registro con ejemplo en el error (*"ej: algo@gmail.com"*) | Se entiende qué formato se espera |
+| Aviso al darse de alta y usuario ya escrito en el Login | Se confirma que el registro ha funcionado, y entrar cuesta un paso menos |
+
+### De la Actividad 06
 
 | Acción | Por qué |
 |---|---|
@@ -370,14 +509,17 @@ app/src/main/java/com/shelves/app/
 ├── MainActivity.kt          Contenedor: barra inferior + menú + fragments
 ├── MenuFragment.kt          Menú hamburguesa
 ├── HomeFragment.kt          Inicio (carrusel de más leídos)
-├── BibliotecaFragment.kt    Biblioteca (lista, selección y diálogos)
+├── BibliotecaFragment.kt    Biblioteca (View: lista, selección y diálogos)
+├── BibliotecaViewModel.kt   Lógica de la Biblioteca: eventos y filtros (ViewModel)
+├── FiltrosDialogoFragment.kt  Diálogo de filtros avanzados (FiltrosDialogFragment)
+├── Orden.kt                 Orden de la lista: título, autor o progreso
 ├── EditarLibroFragment.kt   Editar un libro
 ├── PerfilFragment.kt        Perfil
 ├── PreferenciasFragment.kt  Preferencias
 ├── AyudaFragment.kt         Ayuda
 ├── Libro.kt                 Modelo: Libro + ListaLibro
 ├── LibrosRepositorio.kt     Datos de prueba de la Biblioteca
-├── LibroAdapter.kt          Adapter de la Biblioteca
+├── LibroAdapter.kt          Adapter de la Biblioteca (ListAdapter + DiffUtil)
 ├── LibroViewHolder.kt       Holder de la Biblioteca
 ├── TopLibros.kt             Modelo y datos del carrusel
 ├── PortadaAdapter.kt        Adapter del carrusel
